@@ -1,0 +1,36 @@
+name: FlightStudio 2.6.0 for Windows
+
+on: workflow_dispatch
+
+permissions:
+  contents: write
+
+concurrency: flightstudio-release-2-6-0
+
+jobs:
+  release:
+    if: github.repository == 'adorres1/FlightStudio' && github.ref == 'refs/heads/main'
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - run: npm ci --no-audit --no-fund
+      - run: npm run fixtures
+      - name: Test imports, editor and native exports
+        shell: pwsh
+        run: |
+          $env:FLIGHTSTUDIO_PROFILE_DIR = Join-Path $env:RUNNER_TEMP 'FlightStudio-Test'
+          node --test --test-concurrency=1 "tests/*.test.mjs"
+      - run: npm run build:desktop -- --publish never
+      - name: Collect notices and verify Windows packages
+        run: ./scripts/package-release.ps1
+      - name: Create and check the release draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/draft-release.mjs
